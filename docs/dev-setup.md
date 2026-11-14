@@ -58,6 +58,13 @@ fnm default 22
 node --version   # should print v22.x.x (≥ 22.20.0)
 ```
 
+If a machine-wide Node installation takes precedence over Scoop's user-scoped nvm, prepend Scoop's Node shim directory in each PowerShell session after `nvm use 22` (this example uses Scoop's default location):
+
+```powershell
+$env:Path = "$env:USERPROFILE\scoop\persist\nvm\.nodejs;$env:Path"
+node --version
+```
+
 > If you skip this and use Node 20 or an old 22.x, you'll get engine warnings or Sentry/native-module compile errors.
 
 ### Rust (for building the desktop app)
@@ -91,6 +98,8 @@ git pull           # make sure you have the latest main, including the fixed pac
 ```sh
 npm ci
 ```
+
+The Markdown linter is a pinned development dependency. After selecting Node 22, run `npx markdownlint-cli2 "docs/dev-setup.md"` to lint an individual file, or use the repository-wide command in [AGENTS.md](../AGENTS.md).
 
 ### ⚠️ Rule: never edit or regenerate `package-lock.json` by hand
 

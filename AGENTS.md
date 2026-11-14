@@ -55,5 +55,5 @@ carries an inline `markdownlint-disable-file MD041`.
 Check your work with:
 
 ```sh
-npx markdownlint-cli2 "**/*.md" "!node_modules" "!.next" "!out" "!.ua"
+npx markdownlint-cli2 "**/*.md" "!node_modules" "!.next" "!out" "!.ua" "!.venv"
 ```

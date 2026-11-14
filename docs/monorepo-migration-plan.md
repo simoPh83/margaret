@@ -52,7 +52,7 @@ With trunk-based development:
     workflows/
       ci.yml            # PR checks
       deploy-api.yml    # dev auto / staging manual / prod on tag
-      release.yml       # Tauri desktop release, ported from margaret
+      release.yml       # Tauri desktop release, adapted from margaret
   .nvmrc                # Node 22
   package.json          # npm workspaces root
 ```
@@ -72,12 +72,12 @@ Notes:
 | Production | `production` | api-prod | margaret-prod | Tag the accepted candidate's commit and approve deployment |
 
 - Staging is a complete, isolated environment for real users to evaluate upcoming changes and give feedback. Record the candidate commit, API deployment, desktop build and feedback; changes made in response produce a new candidate that must be tested again.
-- Build and distribute a clearly labelled staging desktop app configured for staging. Design separate app identity, installation and updater channel so it can coexist with production without crossing update feeds; verify this on each supported platform. A local `next dev` / `tauri dev` session can target staging but does not replace installer and updater testing.
+- Build and distribute a clearly labelled staging desktop app configured for staging. Choose distinct Tauri bundle identifiers, product names and updater endpoints for staging and production before distributing builds; changing an identifier later can disrupt upgrades. Verify side-by-side installation, launch and updates on every supported OS, including that neither app can update through the other channel. A local `next dev` / `tauri dev` session can target staging but does not replace installer and updater testing.
 - Production uses the accepted candidate's source commit, not whatever `main` happens to contain later. Because frontend environment values are embedded at build time, production installers are separately built and configured; verify the production-specific build and smoke-test the deployed system before publishing it.
-- Keep staging accounts and data separate from production. Decide whether staging uses synthetic or real data before onboarding testers; define access, retention, recovery and privacy safeguards accordingly. Do not copy production data into staging without an approved process.
+- Keep staging accounts and data separate from production. Start with realistic synthetic data; consider real data only when necessary and after deciding on access, retention, recovery and privacy safeguards before onboarding testers. Do not copy production data into staging without an approved process.
 - GitHub Environments (`dev`, `staging`, `production`) scope environment-specific configuration and secrets. `NEXT_PUBLIC_*` values are embedded in desktop builds and are not secrets. Keep privileged database credentials and any service-role key server-side; use scoped deployment credentials and separate them from runtime credentials. Require production approval, and verify that the repository's GitHub plan supports the required environment protection rules.
 - Apply Supabase migrations to the matching project in the deployment workflow, before deploying its API; see the migration and release sequence below. Verify current Supabase CLI commands and required credentials when implementing CI.
-- Budget for all three environments from the outset. Supabase's [billing documentation](https://supabase.com/docs/guides/platform/billing-on-supabase) describes the free-project limit and paid per-project compute costs; check current limits, existing projects and Railway pricing before provisioning.
+- Agree a cost ceiling for all three environments before provisioning. Supabase's [billing documentation](https://supabase.com/docs/guides/platform/billing-on-supabase) describes the free-project limit and paid per-project compute costs; check current limits, existing projects across applicable organizations and Railway pricing before creating projects.
 
 ## Compatibility, migrations and authorization
 
@@ -102,18 +102,33 @@ Deferred deliberately until the **first real vertical slice**: integration tests
 - `push` to `main` → apply dev migrations, deploy to Railway `api-dev`, and smoke-test.
 - Manual release-candidate deployment → select and record a tested `main` commit, apply staging migrations, deploy `api-staging`, smoke-test, then distribute the staging-configured desktop build.
 - Production tag on the accepted candidate's commit → require `production` approval, check recovery readiness, apply production migrations, deploy `api-prod`, and smoke-test before publishing the production desktop release and updater manifest. Failures block publication and are surfaced to the team.
-- Implement these as explicitly dependent jobs or workflows, rather than independent tag-triggered workflows racing each other. Serialize deployments per environment and ensure production approval protects all production deployment and publication steps.
+- Start with a documented, manual release checklist if necessary; record the commit, approval, migration, deployment and verification results. Prevent concurrent deployments to the same environment and disable or hold any independent automatic publication while a manual release is in progress. Automate incrementally as the process proves useful.
+- When automated, implement these as explicitly dependent jobs or workflows, rather than independent tag-triggered workflows racing each other. Serialize deployments per environment and ensure production approval protects all production deployment and publication steps. Manual and automated flows must enforce the same ordering and publication gates.
 
-### `release.yml` — ported from `margaret`
+### `release.yml` — adapted from `margaret`
 
 Use the existing workflow as a starting point, not an unchanged portable workflow:
 
 1. Update checkout and cache paths for the workspace layout, including the Rust cache path for `apps/desktop/src-tauri`; install dependencies from the workspace root.
-2. Scope signing secrets and environment-specific build configuration to the appropriate staging or production jobs. Keep staging and production updater manifests and endpoints separate; test installation, updates and coexistence on each supported OS.
-3. Fix the current cleanup step before porting it: although its comment says it deletes stale drafts, `gh release delete` does not check draft status and can delete a published release on a rerun. Check release state explicitly, preserve published releases and their assets, and fail visibly on unexpected errors. Test reruns and concurrent builds without deleting another job's assets.
+2. Use separate Tauri updater signing keypairs for staging and production. Embed each environment's own public key in its app; scope private keys and build configuration to the appropriate jobs, and store secure backups and recovery procedures for both keys. Losing the production private key prevents already-installed apps from accepting updates signed only with a replacement key. These updater keys are separate from Windows / macOS code-signing certificates. Keep staging and production updater manifests and endpoints separate; test installation, updates and coexistence on each supported OS, including that production rejects an update signed with the staging key.
+3. Fix the current cleanup step before porting it: although its comment says it deletes stale drafts, `gh release delete` does not check draft status and can delete a published release on a rerun. If the existing workflow is still used, fix it there before its next rerun too. Check release state explicitly, preserve published releases and their assets, and fail visibly on unexpected errors. Test reruns and concurrent builds without deleting another job's assets.
 4. Gate release publication and updater-manifest publication on the approved, successful deployment and smoke test of the matching API. Ensure a failed or partial build cannot publish an incomplete manifest. Preserve an existing working update feed until the new release is ready.
-5. Verify how testers and installed apps will access installers, signatures and updater manifests when the new repository is private; choose a distribution mechanism that works without embedding private credentials. Verify GitHub Pages availability and visibility for the chosen repository plan.
+5. **Distribution is a release blocker:** choose a hosting and access model in Phase 0, and prove it works before Phase 3. Private-repository release assets are not anonymously downloadable, and GitHub Pages availability and visibility depend on the plan and settings. A separate public static host or bucket for installers, signatures and manifests is one option if public artifact access is acceptable; otherwise design authenticated distribution that works for testers and the updater without embedding shared private credentials. Keep staging and production feeds separate and verify installer download, manifest retrieval, artifact download and signature verification from a tester's machine.
 6. Attach meaningful release notes to staging candidates and production releases. Decide whether tags or GitHub Releases initiate the pipeline, and verify the chosen event flow does not bypass approvals or trigger duplicate deployments.
+
+### Production release verification
+
+The staging and production installers are different artifacts even when built from the same commit. After the approved migration and API deployment, and before making the production release or updater manifest generally available, record the result of these checks on the actual production-configured build:
+
+1. Install and launch the artifact on each supported OS; verify its version, production configuration and connection to the deployed API.
+2. Log in using a designated test account and verify one representative read and one controlled, reversible write. Use an approved test record and clean it up; do not modify real business records.
+3. Before general publication, test the actual production-signed update artifact without rebuilding it. The initial approach is a canary copy of the previous production version, built with the production updater public key but configured to use a restricted test feed. On an isolated test machine or virtual machine, verify manifest and artifact retrieval, signature verification, installation and launch on each supported OS. The updated artifact must use the normal production configuration and feed.
+4. Stop and investigate any pre-publication failure; do not publish the release or update feed until these checks pass. Record the results and approval alongside the candidate commit and release.
+5. After publication, immediately check the normal production feed and update path using an actual previous production installation on an isolated test machine for each supported OS. If a check fails, stop further rollout where possible, notify the team and follow the incident / recovery procedure; some users may already have received the update.
+
+The canary copy is not the exact binary already installed by users: its endpoint differs. A static production feed cannot expose a candidate only to testers, so the exact previous production binary's normal feed path is verified only after publication with this approach. If pre-publication verification of that exact path becomes necessary, choose a selective dynamic endpoint or another controlled rollout mechanism before implementing the feed; filtering by version alone does not distinguish testers from other users on the same version.
+
+For the first release or before the relevant feature exists, document checks that are not applicable and verify the available paths instead. Establish an initial production-version test build and controlled update path before general distribution; add login, read and write checks as those features become available.
 
 ## Tauri updater migration
 
@@ -126,11 +141,11 @@ The updater manifest (`latest.json`) URL is baked into each installed app and po
 
 ## Step-by-step execution plan
 
-The numbered items describe the execution order; larger items may span multiple working sessions.
+The numbered items describe the execution order; larger items may span multiple working sessions. Independent scaffolding may proceed while open decisions are resolved, but app identity and distribution must be settled before distributing builds, and the download and update path must be proven before Phase 3.
 
 ### Phase 0 — skeleton
 
-1. Confirm the app name and identifiers, environment budget, GitHub protection-rule availability and distribution approach.
+1. Confirm staging and production app names and identifiers, the three-environment cost ceiling, GitHub protection-rule availability and private-repository distribution approach. Check existing Supabase projects and current pricing. Decide whether release artifacts may be public, select hosting and access for both staging and production, and settle the canary-feed or alternative controlled-rollout approach; validate the chosen download and update path before Phase 3.
 2. Create the new GitHub repo (private), with the monorepo layout above: npm workspaces root, `apps/desktop` Next.js scaffold (App Router, TypeScript, ESLint), `services/api` FastAPI skeleton with a `/health` endpoint, `packages/api-client` with the generation script, `.nvmrc` (Node 22), and `engines` in `package.json`.
 3. Add `ci.yml` with lint + typecheck + build check + OpenAPI freshness check + an (almost empty) unit-test job. Protect `main`: require PRs and green checks.
 4. Create the three Supabase projects and GitHub Environments with appropriately scoped configuration and credentials.
@@ -147,8 +162,8 @@ The numbered items describe the execution order; larger items may span multiple 
 
 ### Phase 3 — release automation early
 
-1. Adapt `release.yml` and Tauri config into `apps/desktop`; verify staging and production installers build, sign, distribute and update through separate channels, and that production publication waits for the approved API deployment — **before writing features**.
-2. Test the candidate-to-production promotion, including production-specific configuration and reruns, and execute the updater migration steps above for existing installs.
+1. Establish a manual release checklist first if that is the simplest reliable approach, then adapt `release.yml` and Tauri config into `apps/desktop` incrementally. Verify staging and production installers build, sign, distribute and update through separate channels, and that production publication waits for the approved API deployment — **before writing features**.
+2. Test the candidate-to-production promotion, production release verification checklist, side-by-side installations and reruns, and execute the updater migration steps above for existing installs.
 
 ### Phase 4 — vertical slices
 
@@ -183,9 +198,9 @@ supabase start                              # optional: fully local DB instead o
 
 ## Open questions to revisit
 
-- Final naming of the new repo, app and staging / production identifiers before Phase 0 (the release workflow prints "Margaret" in release names).
-- Staging distribution, separate updater endpoints and signing approach, including private-repository access and side-by-side installation.
-- Whether staging uses synthetic or real data, and the associated access, retention and recovery requirements.
+- Final naming of the new repo, app and staging / production identifiers in Phase 0 (the release workflow prints "Margaret" in release names).
+- Phase 0 release-distribution decision: public static hosting versus an authenticated alternative for the private repository, and the canary-feed or alternative controlled-rollout approach. Account for separate updater endpoints and keypairs and side-by-side installation; prove the chosen download and update path before Phase 3.
+- Whether a justified use of real data in staging is needed beyond the initial synthetic data, and the associated access, retention and recovery requirements.
 - API client support / deprecation window and criteria for a minimum-version check.
 - Authorization boundary and how database access and Data API exposure are restricted.
 - Monthly cost ceiling for Railway + Supabase across three environments, and GitHub plan support for required deployment approvals and hosting.
