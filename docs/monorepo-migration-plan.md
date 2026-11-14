@@ -6,12 +6,13 @@ This document captures the agreed decisions and the step-by-step plan for rebuil
 
 | Decision | Choice |
 | --- | --- |
-| Repository strategy | Brand-new GitHub monorepo; `margaret` and `weeklyreport` stay archived as reference |
+| Repository strategy | Brand-new GitHub monorepo; `margaret` and `weeklyreport` remain as reference and are archived after the transition |
 | Branching / environments | Trunk-based development; environments live in the platforms, not in git branches |
 | Existing data | No migration — the new DB starts clean (seed/test data only) |
 | Auth | Supabase Auth directly from the frontend; FastAPI validates the JWT (as today) |
 | PR checks on `main` | Lint + typecheck, build check, OpenAPI client freshness check, unit tests (integration tests deferred to the first vertical slice) |
-| Release automation | Port `release.yml` from `margaret`, including the Tauri updater manifest flow |
+| Staging | A separate user-facing environment for testing release candidates and collecting feedback before production |
+| Release automation | Adapt `release.yml` from `margaret`, including separate staging and production updater flows |
 | Team workflow | Vertical slices: one PR touches frontend + backend + generated types together |
 
 ## Why trunk-based instead of branches-as-environments
@@ -21,17 +22,17 @@ The alternative considered was three long-lived branches (`dev` / `staging` / `m
 1. **Branches are snapshots of code history; environments are running instances of the app.** Using branches to model environments forces every change to be merged up to three times to reach production, and a hotfix found in staging must additionally be merged back to `dev` or the branches diverge.
 2. **Drift is inevitable with a small team.** When `staging` no longer matches what will go to production, "it worked on staging" stops meaning anything. With two developers there is no capacity for that merge choreography.
 3. **Repeated conflict resolution.** The same conflict between two features can reappear at the `dev → staging` merge even after being solved once on `dev`.
-4. **Vertical slices need lockstep.** A slice is one PR touching `apps/desktop` and `services/api`. With branches-as-environments the frontend's `dev` and the backend's `dev` can be merged at different times, and the API contract can silently skew. Trunk-based guarantees frontend and backend move together per commit.
-5. **Hotfixes become trivial.** Branch off the release tag, fix, merge to `main`, tag `vX.Y.Z`. One merge, not three.
+4. **Vertical slices belong together.** A slice is one PR touching `apps/desktop` and `services/api`, so a commit records a coherent contract. This does not guarantee simultaneous deployments or compatibility with already-installed clients.
+5. **Hotfixes need less branch choreography.** Merge a fix into `main` and release a tested commit. If production must be patched from an older release while `main` contains unreleased work, use a temporary hotfix branch from the release tag and ensure the fix also reaches `main`.
 
 With trunk-based development:
 
-- `main` is the only long-lived branch and must always be deployable. This is enforced by the PR checks below.
+- `main` is the only long-lived branch and must always be deployable. The PR checks below support this goal but cannot prove it, especially before integration tests exist.
 - Work happens on short-lived feature branches (hours to a couple of days), merged via PR.
 - **Environments are configuration in the platforms**: three Railway services and three Supabase projects, plus GitHub Environments holding per-environment secrets. The promotion question becomes "which commit SHA is deployed?", which Railway and GitHub Actions track natively.
-- **Dev** deploys automatically on every merge to `main`. **Staging** deploys from `main` with a manual trigger or approval. **Production** releases on git tags (`v*.*.*`) — for the desktop app this is the existing tag-push flow, and the API deploys on the same tag so backend and installer versions always match.
+- **Dev** deploys automatically on every merge to `main`. **Staging** deploys an identified release candidate from a tested `main` commit for user feedback. **Production** releases an accepted candidate's commit on a version tag, after approval. The production API and desktop build use that same source commit, but installed clients can be older.
 - If a genuinely frozen long-running state is ever needed (e.g. a client demo), cut a temporary `release/vX.Y` branch on demand and delete it after release — do not keep three permanent branches.
-- Unfinished large features hide behind feature flags instead of sitting on long-lived branches.
+- Unfinished large features can hide behind simple, temporary configuration or database-backed feature flags instead of sitting on long-lived branches. Record their owners and removal conditions; do not introduce a flag platform unless needed.
 
 ## Target monorepo layout
 
@@ -67,12 +68,23 @@ Notes:
 | Environment | GitHub Environment | Railway service | Supabase project | Trigger |
 | --- | --- | --- | --- | --- |
 | Development | `dev` | api-dev | margaret-dev | Auto-deploy on merge to `main` |
-| Staging | `staging` | api-staging | margaret-staging | Manual "deploy" / approval from `main` |
-| Production | `production` | api-prod | margaret-prod | Git tag `v*.*.*` (+ GitHub Environment approval) |
+| Staging | `staging` | api-staging | margaret-staging | Manual release-candidate deployment from an identified `main` commit |
+| Production | `production` | api-prod | margaret-prod | Tag the accepted candidate's commit and approve deployment |
 
-- GitHub Environments (`dev`, `staging`, `production`) hold the per-environment secrets: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_API_URL`, service-role keys for migrations, etc. The `production` environment should require manual approval.
-- Desktop app builds only happen for production (tags). For dev/staging, developers run `next dev` / `tauri dev` locally against the dev environment's env vars.
-- Supabase schema changes are applied via migrations in CI: `supabase db push` (or `supabase migration up`) against the matching project when `main` changes (dev), on approval (staging), and on tag (production).
+- Staging is a complete, isolated environment for real users to evaluate upcoming changes and give feedback. Record the candidate commit, API deployment, desktop build and feedback; changes made in response produce a new candidate that must be tested again.
+- Build and distribute a clearly labelled staging desktop app configured for staging. Design separate app identity, installation and updater channel so it can coexist with production without crossing update feeds; verify this on each supported platform. A local `next dev` / `tauri dev` session can target staging but does not replace installer and updater testing.
+- Production uses the accepted candidate's source commit, not whatever `main` happens to contain later. Because frontend environment values are embedded at build time, production installers are separately built and configured; verify the production-specific build and smoke-test the deployed system before publishing it.
+- Keep staging accounts and data separate from production. Decide whether staging uses synthetic or real data before onboarding testers; define access, retention, recovery and privacy safeguards accordingly. Do not copy production data into staging without an approved process.
+- GitHub Environments (`dev`, `staging`, `production`) scope environment-specific configuration and secrets. `NEXT_PUBLIC_*` values are embedded in desktop builds and are not secrets. Keep privileged database credentials and any service-role key server-side; use scoped deployment credentials and separate them from runtime credentials. Require production approval, and verify that the repository's GitHub plan supports the required environment protection rules.
+- Apply Supabase migrations to the matching project in the deployment workflow, before deploying its API; see the migration and release sequence below. Verify current Supabase CLI commands and required credentials when implementing CI.
+- Budget for all three environments from the outset. Supabase's [billing documentation](https://supabase.com/docs/guides/platform/billing-on-supabase) describes the free-project limit and paid per-project compute costs; check current limits, existing projects and Railway pricing before provisioning.
+
+## Compatibility, migrations and authorization
+
+- Treat installed desktop versions and the server as independently deployed. Keep API changes backward compatible for supported clients, prefer additive changes, and set a documented deprecation and support window before removing behavior. Test representative supported older clients or their contracts against the new API. Consider a minimum-supported-version check when a breaking change cannot otherwise be avoided, with a clear update path; it does not replace compatibility tests or authorization.
+- Use expand / contract database changes: add compatible structures first, migrate data and application behavior, and remove old structures only in a later release after old code no longer needs them. Review data migrations, locks and operational risks, not just schema syntax.
+- Before deploying to staging or production, review the migration, confirm a usable backup and recovery procedure appropriate to the data, apply migrations first, then deploy the API and run smoke tests. Stop on failure; do not publish the desktop update. An API rollback must remain compatible with the new schema; database recovery may require a separate, explicitly reviewed procedure.
+- Choose and document where authorization is enforced before implementing protected features. If FastAPI is the sole application-data gateway, enforce authorization there and restrict direct Data API exposure; if tables are exposed, configure grants and RLS policies for the actual access model. A service-role key bypasses RLS, so it must never be embedded in the desktop app and must be treated as a high-value server secret.
 
 ## CI design
 
@@ -80,63 +92,69 @@ Notes:
 
 1. **Lint + typecheck** — ESLint/tsc for `apps/desktop` and `packages/api-client`; Ruff (or equivalent) + mypy/ty for `services/api`.
 2. **Build check** — `next build` for the desktop app; a FastAPI import/startup check (e.g. `python -c "from app.main import app"` or a smoke test via TestClient).
-3. **OpenAPI client freshness check** — export the OpenAPI schema from FastAPI, regenerate the TS client into `packages/api-client`, and fail the build if `git diff` is non-empty. This is the guardrail that keeps frontend/backend contracts in lockstep and makes vertical slices safe.
+3. **OpenAPI client freshness check** — export the OpenAPI schema from FastAPI, regenerate the TS client into `packages/api-client`, and fail the build if generated files differ. Pin generator and relevant dependency versions, make schema export and generation deterministic, and ensure backend-only changes cannot skip this check. This catches stale generated types, not runtime incompatibility with installed clients.
 4. **Unit tests** — job exists from day one even if nearly empty; write tests for business-critical logic as it appears (e.g. rent proration, date-interval logic for the versioned spaces model).
 
-Deferred deliberately: **integration tests** of API endpoints against a real database. These are not unit tests — they need a Postgres/Supabase instance in CI (the Supabase CLI runs fine in GitHub Actions). Add them alongside the first real vertical slice, and let them grow with the app.
+Deferred deliberately until the **first real vertical slice**: integration tests of API endpoints against a real database. Make them a completion criterion for that slice, including an API/database test and migration from the previously released schema using a disposable CI database. Grow coverage with the app; do not treat an almost-empty unit-test job as evidence that `main` is safe to deploy.
 
 ### `deploy-api.yml`
 
-- `push` to `main` → deploy to Railway `api-dev`, run Supabase migrations on `margaret-dev`.
-- `workflow_dispatch` → deploy to `api-staging` (uses the `staging` GitHub Environment).
-- Tag push `v*.*.*` → deploy to `api-prod` after `production` environment approval, run migrations on `margaret-prod`.
+- `push` to `main` → apply dev migrations, deploy to Railway `api-dev`, and smoke-test.
+- Manual release-candidate deployment → select and record a tested `main` commit, apply staging migrations, deploy `api-staging`, smoke-test, then distribute the staging-configured desktop build.
+- Production tag on the accepted candidate's commit → require `production` approval, check recovery readiness, apply production migrations, deploy `api-prod`, and smoke-test before publishing the production desktop release and updater manifest. Failures block publication and are surfaced to the team.
+- Implement these as explicitly dependent jobs or workflows, rather than independent tag-triggered workflows racing each other. Serialize deployments per environment and ensure production approval protects all production deployment and publication steps.
 
 ### `release.yml` — ported from `margaret`
 
-The existing workflow is fully portable. Required edits only:
+Use the existing workflow as a starting point, not an unchanged portable workflow:
 
-1. Checkout paths: `cache: npm` and the Rust cache `workspaces` path change from `src-tauri -> target` to `apps/desktop/src-tauri -> target`; dependency install becomes `npm ci` at the workspace root (or `npm ci --prefix apps/desktop` if not using workspaces for the app).
-2. Secrets must be recreated in the new repo (or as organization secrets): `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the three `NEXT_PUBLIC_*` values (production ones — sourced from the `production` GitHub Environment).
-3. Keep the three-job structure (cleanup → build matrix → publish) unchanged; it already handles idempotent reruns and draft-release races.
+1. Update checkout and cache paths for the workspace layout, including the Rust cache path for `apps/desktop/src-tauri`; install dependencies from the workspace root.
+2. Scope signing secrets and environment-specific build configuration to the appropriate staging or production jobs. Keep staging and production updater manifests and endpoints separate; test installation, updates and coexistence on each supported OS.
+3. Fix the current cleanup step before porting it: although its comment says it deletes stale drafts, `gh release delete` does not check draft status and can delete a published release on a rerun. Check release state explicitly, preserve published releases and their assets, and fail visibly on unexpected errors. Test reruns and concurrent builds without deleting another job's assets.
+4. Gate release publication and updater-manifest publication on the approved, successful deployment and smoke test of the matching API. Ensure a failed or partial build cannot publish an incomplete manifest. Preserve an existing working update feed until the new release is ready.
+5. Verify how testers and installed apps will access installers, signatures and updater manifests when the new repository is private; choose a distribution mechanism that works without embedding private credentials. Verify GitHub Pages availability and visibility for the chosen repository plan.
+6. Attach meaningful release notes to staging candidates and production releases. Decide whether tags or GitHub Releases initiate the pipeline, and verify the chosen event flow does not bypass approvals or trigger duplicate deployments.
 
 ## Tauri updater migration
 
 The updater manifest (`latest.json`) URL is baked into each installed app and points at the **old** repo's GitHub Pages site. The plan:
 
-1. Keep the `margaret` repo (and its `gh-pages` branch serving `latest.json`) alive during the transition.
-2. Publish one **final release on the old repo** whose `latest.json` and app build point users to download the new app once — or simply accept a one-time manual reinstall, which is acceptable pre-production.
-3. In the new repo, enable GitHub Pages for the `gh-pages` branch and update `tauri.conf.json`'s updater endpoint to the new Pages URL before the first `v0.1.0` tag.
+1. Prefer a one-time manual reinstall for existing pre-production installs rather than building a bridge release, subject to confirming this with affected users.
+2. Keep the `margaret` repo and its existing updater endpoint available until affected installs have transitioned or no longer need updates.
+3. Configure and verify the new production updater endpoint and staging channel before distributing their first builds; select hosting after checking private-repository access.
 4. Archive the old repo only after no active installs depend on its updater endpoint.
 
 ## Step-by-step execution plan
 
-Each numbered item is intended to be completable in a single working session.
+The numbered items describe the execution order; larger items may span multiple working sessions.
 
 ### Phase 0 — skeleton
 
-1. Create the new GitHub repo (private), with the monorepo layout above: npm workspaces root, `apps/desktop` Next.js scaffold (App Router, TypeScript, ESLint), `services/api` FastAPI skeleton with a `/health` endpoint, `packages/api-client` with the generation script, `.nvmrc` (Node 22), and `engines` in `package.json`.
-2. Add `ci.yml` with lint + typecheck + build check + OpenAPI freshness check + an (almost empty) unit-test job. Protect `main`: require PRs and green checks.
-3. Create the three Supabase projects and the three GitHub Environments with their secrets.
+1. Confirm the app name and identifiers, environment budget, GitHub protection-rule availability and distribution approach.
+2. Create the new GitHub repo (private), with the monorepo layout above: npm workspaces root, `apps/desktop` Next.js scaffold (App Router, TypeScript, ESLint), `services/api` FastAPI skeleton with a `/health` endpoint, `packages/api-client` with the generation script, `.nvmrc` (Node 22), and `engines` in `package.json`.
+3. Add `ci.yml` with lint + typecheck + build check + OpenAPI freshness check + an (almost empty) unit-test job. Protect `main`: require PRs and green checks.
+4. Create the three Supabase projects and GitHub Environments with appropriately scoped configuration and credentials.
 
 ### Phase 1 — database first
 
-1. Write the initial schema as Supabase migrations, starting from the decisions in `projects/building-visualisation/2026.11.02-db-redesign-proposal.md` (dated groupings of versioned physical spaces, dated `lease_units` assignments, valid-time only plus audit fields). Add `seed.sql` with a small realistic dataset.
-2. Wire migration deployment into `deploy-api.yml` for the dev project.
+1. Write the initial schema as Supabase migrations, starting from the decisions in `projects/building-visualisation/2026.11.02-db-redesign-proposal.md` (dated groupings of versioned physical spaces, dated `lease_units` assignments, valid-time only plus audit fields). Add `seed.sql` with a small realistic dataset and define the authorization and Data API exposure model.
+2. Wire migration deployment into `deploy-api.yml` for the dev project, with migration-before-API ordering and explicit failure reporting.
 
 ### Phase 2 — backend skeleton on Railway
 
-1. Create the Railway project with three environments; deploy the FastAPI skeleton to dev on merge to `main`. Configure staging (manual) and production (tag + approval).
+1. Create the Railway project with three environments; deploy the FastAPI skeleton to dev on merge to `main`. Configure staging candidate deployment and production promotion, including migrations, approval and smoke-test gates.
 2. Implement JWT validation against Supabase Auth and a trivial authenticated endpoint to prove the auth chain end-to-end.
 
 ### Phase 3 — release automation early
 
-1. Port `release.yml` and Tauri config into `apps/desktop`; tag `v0.1.0` and verify installers build, sign, upload, and the updater manifest publishes on the new repo's Pages — **before writing features**. Fixing automation is cheap now and expensive later.
-2. Execute the Tauri updater migration steps above for existing installs.
+1. Adapt `release.yml` and Tauri config into `apps/desktop`; verify staging and production installers build, sign, distribute and update through separate channels, and that production publication waits for the approved API deployment — **before writing features**.
+2. Test the candidate-to-production promotion, including production-specific configuration and reruns, and execute the updater migration steps above for existing installs.
 
 ### Phase 4 — vertical slices
 
-1. Build features as slices: DB migration → FastAPI endpoint → regenerate `packages/api-client` → desktop UI — one PR per slice. Add API integration tests (against a CI Supabase instance) with the first slice.
-2. Once the new app covers the features in active use, archive `margaret` and `weeklyreport`.
+1. Build features as slices: DB migration → FastAPI endpoint → regenerate `packages/api-client` → desktop UI — one PR per slice. The first slice is not complete without API/database integration tests and a previous-schema migration test in CI.
+2. Share a staging candidate with users, record feedback, and repeat with a new candidate if changes are made. Promote the accepted source commit through the approved production release process.
+3. Once the new app covers the features in active use and existing installs have transitioned, archive `margaret` and `weeklyreport`.
 
 ## Local developer onboarding (new repo)
 
@@ -161,10 +179,14 @@ supabase start                              # optional: fully local DB instead o
 - By default the desktop app points at the **hosted dev environment** (Railway api-dev + margaret-dev Supabase), so a new developer needs no local backend at all.
 - `.env.local` values come from the `dev` environment settings; never commit real keys — only `.env.example` placeholders.
 - Desktop (Tauri) mode: `npm run tauri dev --workspace apps/desktop`.
-- Workflow: branch off `main`, keep the branch short-lived, open a PR, all checks green, squash-merge. Releases: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+- Workflow: branch off `main`, keep the branch short-lived, open a PR, all checks green, squash-merge. Deploy a selected commit as a staging candidate; after user acceptance, tag that same commit for production and follow the approval and verification gates.
 
 ## Open questions to revisit
 
-- Naming of the new repo and the app (the release workflow prints "Margaret" in release names).
-- Whether staging desktop installers are ever needed (would use prerelease tags like `v0.5.0-rc.1` with `prerelease: true`).
-- Monthly cost ceiling for Railway + Supabase across three environments.
+- Final naming of the new repo, app and staging / production identifiers before Phase 0 (the release workflow prints "Margaret" in release names).
+- Staging distribution, separate updater endpoints and signing approach, including private-repository access and side-by-side installation.
+- Whether staging uses synthetic or real data, and the associated access, retention and recovery requirements.
+- API client support / deprecation window and criteria for a minimum-version check.
+- Authorization boundary and how database access and Data API exposure are restricted.
+- Monthly cost ceiling for Railway + Supabase across three environments, and GitHub plan support for required deployment approvals and hosting.
+- Candidate/tag naming and whether release notes and automation start from tags or GitHub Releases.
