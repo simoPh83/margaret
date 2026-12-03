@@ -22,6 +22,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Client } = require('pg');
 
+// Units were re-imported on 2026-12-03, so the CSV's unit_ids are stale.
+// The re-import preserved row order; new id = old id + ID_OFFSET. Every row is
+// still verified against property_code + unit_name before anything is written.
+const ID_OFFSET = 824;
+
 const root = path.join(__dirname, '..');
 const envPath = path.join(root, '.env.local');
 const csvPath = path.join(root, '2026.12.03-status-corrections.csv');
@@ -109,7 +114,9 @@ async function main() {
   const [header, ...lines] = parseCsv(fs.readFileSync(csvPath, 'utf8'));
   const col = Object.fromEntries(header.map((h, i) => [h.trim(), i]));
   const corrections = lines.map((cells) => ({
-    unitId: parseInt(cells[col.unit_id], 10),
+    csvUnitId: parseInt(cells[col.unit_id], 10),
+    propertyCode: cells[col.property_code].trim(),
+    unitName: cells[col.unit_name].trim(),
     label: `${cells[col.property_name]} / ${cells[col.unit_name]} (unit ${cells[col.unit_id]})`,
     oldCode: codeFor(cells[col.old_status], cells[col.unit_id]),
     newCode: codeFor(cells[col.new_status], cells[col.unit_id]),
@@ -119,31 +126,59 @@ async function main() {
   const client = new Client({ connectionString: DATABASE_URL });
   await client.connect();
 
+  // Resolve the live unit for each CSV row: offset id first (fast path from
+  // the 2026-12-03 re-import), falling back to property_code + unit_name.
+  const { rows: units } = await client.query(
+    `SELECT u.id, u.unit_name, b.property_code
+     FROM units u JOIN buildings b ON b.id = u.building_id
+     WHERE u.is_current`
+  );
+  const byId = new Map(units.map((u) => [Number(u.id), u]));
+  const byKey = new Map(units.map((u) => [`${u.property_code}|${u.unit_name}`, u]));
+
+  for (const c of corrections) {
+    const direct = byId.get(c.csvUnitId);
+    if (direct && direct.property_code === c.propertyCode && direct.unit_name === c.unitName) {
+      c.unitId = c.csvUnitId;
+      continue;
+    }
+    const shifted = byId.get(c.csvUnitId + ID_OFFSET);
+    if (shifted && shifted.property_code === c.propertyCode && shifted.unit_name === c.unitName) {
+      c.unitId = c.csvUnitId + ID_OFFSET;
+      continue;
+    }
+    const named = byKey.get(`${c.propertyCode}|${c.unitName}`);
+    if (named) {
+      c.unitId = Number(named.id);
+      console.log(`  REMAP ${c.label} — matched by property/name, live id ${c.unitId}`);
+      continue;
+    }
+    c.unitId = null;
+  }
+
+  const resolved = corrections.filter((c) => c.unitId !== null);
+  const unresolved = corrections.filter((c) => c.unitId === null);
+  for (const c of unresolved) {
+    console.log(`  SKIP  ${c.label} — no matching current unit (property_code + unit_name)`);
+  }
+
   // Current status per unit = row with the latest start_date (ties: latest id).
   const { rows: current } = await client.query(
     `SELECT DISTINCT ON (unit_id) unit_id, status_code
      FROM unit_status
      WHERE unit_id = ANY($1)
      ORDER BY unit_id, start_date DESC, id DESC`,
-    [corrections.map((c) => c.unitId)]
+    [resolved.map((c) => c.unitId)]
   );
   const currentByUnit = new Map(current.map((r) => [Number(r.unit_id), r.status_code]));
 
-  const { rows: existing } = await client.query(
-    'SELECT id FROM units WHERE id = ANY($1)',
-    [corrections.map((c) => c.unitId)]
-  );
-  const existingIds = new Set(existing.map((r) => Number(r.id)));
-
   const toApply = [];
+  let already = 0;
   let mismatches = 0;
-  for (const c of corrections) {
-    if (!existingIds.has(c.unitId)) {
-      console.log(`  SKIP  ${c.label} — unit not found in the units table`);
-      continue;
-    }
+  for (const c of resolved) {
     const actual = currentByUnit.get(c.unitId);
     if (actual === c.newCode) {
+      already++;
       console.log(`  SKIP  ${c.label} — already at status ${c.newCode}`);
       continue;
     }
@@ -152,19 +187,15 @@ async function main() {
       console.log(
         `  WARN  ${c.label} — current status is ${actual ?? 'none'}, CSV expected ${c.oldCode}; still applying ${c.newCode}`
       );
-      continue;
+    } else {
+      console.log(`  SET   ${c.label} — ${c.oldCode} -> ${c.newCode}`);
     }
     toApply.push(c);
-    console.log(`  SET   ${c.label} — ${c.oldCode} -> ${c.newCode}`);
   }
   console.log(
-    `\nTo apply: ${toApply.length} clean, ${mismatches} with mismatched current status.`
+    `\nTo apply: ${toApply.length} (${mismatches} with mismatched current status), ` +
+      `${already} already correct, ${unresolved.length} unresolved.`
   );
-
-  const all = [...toApply, ...corrections.filter((c) => {
-    const actual = currentByUnit.get(c.unitId);
-    return existingIds.has(c.unitId) && actual !== c.newCode && actual !== c.oldCode;
-  })];
 
   if (!APPLY) {
     console.log('\nDry run only — re-run with --apply to write these changes.');
@@ -174,7 +205,7 @@ async function main() {
 
   await client.query('BEGIN');
   try {
-    for (const c of all) {
+    for (const c of toApply) {
       await client.query(
         'INSERT INTO unit_status (unit_id, status_code, start_date) VALUES ($1, $2, CURRENT_DATE)',
         [c.unitId, c.newCode]
@@ -185,7 +216,7 @@ async function main() {
     await client.query('ROLLBACK');
     throw new Error(`Update failed — rolled back, nothing was written. Cause: ${err.message}`);
   }
-  console.log(`\nDone — inserted ${all.length} new unit_status rows (start_date = today).`);
+  console.log(`\nDone — inserted ${toApply.length} new unit_status rows (start_date = today).`);
   await client.end();
 }
 
