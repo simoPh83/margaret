@@ -597,6 +597,21 @@ export default function ChartsPage() {
                 <ToggleButton value="erv">{ervLabel}</ToggleButton>
               </ToggleButtonGroup>
             </Box>
+            {statusTotal === 0 && !isLoading ? (
+              <Box
+                sx={{
+                  height: 300,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: chartChrome.mutedText,
+                  textAlign: 'center',
+                  px: 3,
+                }}
+              >
+                No {statusMetric === 'erv' ? ervLabel : statusMetric === 'sqft' ? 'floor area' : 'unit'} data available.
+              </Box>
+            ) : (
             <ResponsiveContainer width="100%" height={300}>
               <PieChart>
                 <Pie
@@ -636,6 +651,7 @@ export default function ChartsPage() {
                 <Legend formatter={legendFormatter} />
               </PieChart>
             </ResponsiveContainer>
+            )}
           </CardContent>
         </Card>
 
