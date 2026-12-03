@@ -1,0 +1,36 @@
+property_name,property_code,unit_id,unit_code,unit_name,old_status,new_status,evidence
+Building 2,550910,8284,40,First Floor (23-25),Under Refurbishment,Vacant,no lease on record | remarks: LEM marketing.
+Building 3,550920,8294,10,Lower Ground & Ground,Under Refurbishment,Vacant,no lease on record | remarks: LEM marketing.
+Building 361,550930,8299,20,First Floor,Let,Vacant,no lease on record | remarks: LEM marketing.
+Building 365,550480,8328,30,Second Floor,Under Refurbishment,Vacant,no lease on record | remarks: LEM marketing.
+Building 365,550480,8329,40,Third Floor,Under Refurbishment,Vacant,no lease on record | remarks: LEM marketing.
+Building 365,550480,8330,50,Fourth Floor,Under Offer,Let,"live lease: Stanley's Post Ltd (2026-10-23 -> 2031-10-22) | remarks: Rent £119,548 wef 23/03/27. Tenant break on 6 months notice. 5 months rent if not exercised. Penalty payment £9,962 if exercised."
+Building 371,550740,8355,10,Basement & Ground Floor,Under Offer,Let,live lease: Clints Footwear Ltd (2026-10-20 -> 2036-10-19) | remarks: New letting completed. Mutual break on 6 months notice.
+Building 372,550840,8360,10,Basement to Fourth,Under Offer,Let,"live lease: Artscapy Ltd (2026-10-09 -> 2036-10-08) | remarks: Rent £72,000 wef 09/04/27. Fixed increrase to £144,000 wef 09/10/28. Cap on Rent Review at £194,400."
+Building 373,550830,8365,50,Fourth Floor,Under Offer,Let,"live lease: Heywood & Partners Surveyors Ltd (2026-11-10 -> 2031-11-09) | remarks: New letting completed. Rent £113,220 wef 10/03/27. Tenant break on 6 months notice. Rent free 10/11/29 to 09/01/30 if not exercised."
+Building 394,550960,8453,30,Second Floor,Under Offer,Let,"live lease: Ltde Ltd (2026-11-27 -> 2030-09-18) | remarks: New letting completed. Rent £37,875 wef 27/02/27. Fixed increase to £75,750 wef 27/06/27. Tenant break on 6 months notice (Penalty payment of £6,312)."
+Building 398,550900,8467,20,Pavement Vaults,Let,Holding Over,last lease expired 2026-05-02 (London Power Networks Plc) | remarks: Landlords rolling redevelopment option on 6 months notice. Lease renewal discussions ongoing.
+Building 4,100650,8633,1160,Third Floor (375 & 380),Let,Vacant,no lease on record | remarks: LEM marketing
+Building 4,100650,8615,120,Ground 56-57 Eastcastle St.,Let,Vacant,last lease expired 2026-12-01 (The Graphical Tree Ltd) | remarks: Inclusive of Service charge & rates. Rolling tenant break from 01/11/26 on 14 days notice.
+Building 4,100650,8628,400,Third Floor (350),Let,Vacant,no lease on record | remarks: LEM marketing
+Building 404,550730,8498,20,First Floor,Under Offer,Let,"live lease: Mera Investment Management Ltd (2026-10-19 -> 2031-10-18) | remarks: Rent £51,000 wef 19/02/27. Tenant break on 6 months notice. 2 months rent free if not exercised"
+Building 404,550730,8502,60,Fifth Floor,Let,Holding Over,last lease expired 2026-09-17 (Moods Beauty Ltd) | remarks: Lease renewal terms agreed.
+Building 405,550800,8506,37,First Floor (R),Under Offer,Let,live lease: Laura Scott-Rosales (2026-10-06 -> 2029-12-01)
+Building 408,550610,8535,10,Ground  & Basement (West) & Rear Block,Let,Holding Over,last lease expired 2026-10-11 (Margaret Howell Ltd) | remarks: Lease renewal terms agreed.
+Building 408,550610,8542,110,Third Floor (East),Under Offer,Let,live lease: Apollo Galleries Limited (2026-05-26 -> 2031-05-25) | remarks: Rolling tenant break after 26/11/27 on 6 months notice. 1 rent free if not exercised after 2 years (26/05/29 to 25/06/29) and 1 month after 3 years (26/05/30 to 25/06/30).
+Building 408,550610,8546,130,Fifth Floor (East),Under Offer,Let,"live lease: Ebba Aesthetics Ltd (2026-11-20 -> 2031-11-19) | remarks: New letting completed. Rent £19,000 wef 20/05/27 increasing to £38,000 wef 20/09/27. Tenant break on 6 months notice (Penalty payment  £6,333)."
+Building 408,550610,8539,180,Second Floor (East),Let,Vacant,no lease on record | remarks: LEM marketing.
+Building 408,550610,8543,50,Third Floor (West),Under Offer,Let,live lease: Apollo Galleries Limited (2026-05-26 -> 2031-05-25) | remarks: Rolling tenant break after 26/11/27 on 6 months notice. 1 rent free if not exercised after 2 years (26/05/29 to 25/06/29) and 1 month after 3 years (26/05/30 to 25/06/30).
+Building 424,800200,8655,10,Whole Building,Under Refurbishment,Vacant,no lease on record | remarks: LEM marketing
+Building 428,800500,8667,10,First to Third Floors,Vacant,Let,"live lease: The Campbell Napier Practice Ltd (2026-10-22 -> 2031-10-21) | remarks: Rent £70,000 wef 22/04/27."
+Building 430,111010,8680,40,Third Floor,Under Offer,Vacant,no lease on record | remarks: LEM marketing.
+Building 431,888010,8691,90,Part Basement,Let,Vacant,last lease expired 2006-12-22 (EDF)
+Golderbrock House,550420,8400,10,Ground & Basement (North),Let,Holding Over,last lease expired 2026-11-14 (Gillian Jason Modern & Contemporary Art Ltd) | remarks: Lease renewal discussions ongoing.
+Golderbrock House,550420,8405,100,Third Floor,Vacant,Let,"live lease: SRLV LLP (2026-11-02 -> 2029-03-20) | remarks: New letting completed. Rent £108,000 wef 02/03/27."
+Great Titchfield House,550180,8394,55,Second Floor,Vacant,Let,live lease: BTX Godske Group A/S (2026-10-28 -> open) | remarks: Tenancy At Will in place whilst GF works completed.
+Julco House,800100,8657,20,First Floor,Let,Holding Over,last lease expired 2026-03-24 (Collins Benson Goldhill LLP) | remarks: Lease renewal discussion ongoing. Tenant holding over.
+Julco House,800100,8662,80,Sixth Floor,Let,Vacant,no lease on record | remarks: Heywoods relocated to 42-48 Great Portland St. LEM marketing
+Kenilworth House,550690,8566,25,Basement (E),Let,Vacant,no lease on record | remarks: LEM marketing.
+Moray House,550570,8424,540,Fifth Floor,Under Refurbishment,Vacant,no lease on record
+Windsor House,550070,8303,10,Basement & Ground Floor,Under Offer,Let,"live lease: Ayva Group Ltd (2026-10-09 -> 2041-10-08) | remarks: Stepped rent. Rent £75,000 wef 09/01/27, £150,000 wef 09/07/27, £151,250 wef 09/10/27, £152,500 wef 09/10/28, £153,750 wef 09/10/29 & £155,000 wef 09/10/30. Mutual break option on 6 months notice."
+Windsor House,550070,8307,50,Fourth Floor,Under Refurbishment,Let,"live lease: BPNW Ltd (2026-11-30 -> 2031-11-29) | remarks: New letting completed. Rent of £22,000 wef 28/02/27. Tenant break on 6 months notice."

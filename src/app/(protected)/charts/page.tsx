@@ -38,6 +38,8 @@ const STATUS_COLORS: Record<string, string> = {
   Mothballed: '#64748b',
   'Under Ref': '#8b5cf6',
   'U-O': '#10b981',
+  'H-O': '#CC99FF',
+  Future: '#66CCCC',
 }
 const FALLBACK_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#64748b']
 

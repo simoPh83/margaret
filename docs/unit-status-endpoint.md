@@ -42,6 +42,8 @@ Overrides a unit's status, effective immediately (server date). History is prese
 | `2` | Let | Let | `#66B266` (green) |
 | `3` | Under Offer | U-O | `#6699FF` (blue) |
 | `4` | Under Refurbishment | Under Ref | `#FFD966` (yellow) |
+| `5` | Holding Over | H-O | `#CC99FF` (purple) |
+| `6` | Future Lease | Future | `#66CCCC` (teal) |
 
 ---
 
@@ -77,7 +79,7 @@ Overrides a unit's status, effective immediately (server date). History is prese
 |--------|-----------|------|
 | `401` | Missing or invalid Bearer token | `{"detail": "Not authenticated"}` |
 | `404` | Unit ID does not exist | `{"detail": "Unit not found: <unit_id>"}` |
-| `422` | Invalid `status_code` (not 0–4) | `{"detail": [{"msg": "Invalid status code: 99. Must be one of [0, 1, 2, 3, 4]", ...}]}` |
+| `422` | Invalid `status_code` (not 0–6) | `{"detail": [{"msg": "Invalid status code: 99. Must be one of [0, 1, 2, 3, 4, 5, 6]", ...}]}` |
 
 ---
 

@@ -31,6 +31,8 @@ const STATUS_COLORS: Record<string, string> = {
   'U-O': '#6699FF',
   'Under Ref': '#FFD966',
   Mothballed: '#8B8B8B',
+  'H-O': '#CC99FF',
+  Future: '#66CCCC',
 }
 
 /**
@@ -472,6 +474,8 @@ const STATE_SECTIONS: StateSection[] = [
   { key: 'uo', statuses: ['U-O'], title: 'U-O — Under Offer' },
   { key: 'under-ref', statuses: ['Under Ref'], title: 'Under Ref — Under Refurbishment' },
   { key: 'mothballed', statuses: ['Mothballed'], title: 'Mothballed' },
+  { key: 'holding-over', statuses: ['H-O'], title: 'H-O — Holding Over' },
+  { key: 'future', statuses: ['Future'], title: 'Future — Future Lease' },
 ]
 
 interface StateTable extends StateSection {

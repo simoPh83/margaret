@@ -51,6 +51,8 @@ export const STATUS_OPTIONS = [
   { code: 2, short: 'Let', label: 'Let', color: '#66B266' },
   { code: 3, short: 'U-O', label: 'Under Offer', color: '#6699FF' },
   { code: 4, short: 'Under Ref', label: 'Under Refurbishment', color: '#FFD966' },
+  { code: 5, short: 'H-O', label: 'Holding Over', color: '#CC99FF' },
+  { code: 6, short: 'Future', label: 'Future Lease', color: '#66CCCC' },
 ] as const;
 
 export interface UnitStatusUpdateResponse {
